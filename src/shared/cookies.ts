@@ -5,10 +5,14 @@ export const ACCESS_COOKIE = "accessToken";
 export const REFRESH_COOKIE = "refreshToken";
 const REFRESH_PATH = "/api/auth";
 
+// In production the web app (Vercel) and the API (Render) are different sites, so the
+// browser only sends the cookies on cross-site requests when SameSite is "none".
+// "none" requires Secure, which isProduction already turns on. Locally both run on
+// localhost (same site), so "lax" is kept.
 const base: CookieOptions = {
   httpOnly: true,
   secure: isProduction,
-  sameSite: "lax",
+  sameSite: isProduction ? "none" : "lax",
 };
 
 export function setAuthCookies(

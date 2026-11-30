@@ -17,11 +17,25 @@ import { conversationsRouter } from "./modules/conversations/conversations.route
 import { studyRouter } from "./modules/study/study.routes.js";
 import { exportsRouter } from "./modules/exports/exports.routes.js";
 
+// The browser sends the origin without a trailing slash, so compare against that form.
+const allowedOrigin = new URL(env.FRONTEND_ORIGIN).origin;
+
 export function createApp() {
   const app = express();
 
+  // The host (Render) puts one reverse proxy in front of the app. Without this,
+  // req.ip is the proxy's address and every student shares one rate-limit bucket.
+  app.set("trust proxy", 1);
+
   app.use(helmet());
-  app.use(cors({ origin: env.FRONTEND_ORIGIN, credentials: true }));
+  app.use(
+    cors({
+      origin: allowedOrigin,
+      credentials: true,
+      // Lets the web app read the file name of exports from another origin.
+      exposedHeaders: ["Content-Disposition"],
+    }),
+  );
   app.use(express.json({ limit: "1mb" }));
   app.use(cookieParser());
   app.use(csrfProtection);
