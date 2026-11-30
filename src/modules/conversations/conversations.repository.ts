@@ -123,44 +123,52 @@ export function saveExchange(
   // Created in one transaction, so the database clock would give both the same time:
   // set the times here so the question always sorts before the answer.
   const now = Date.now();
-  return prisma.$transaction(async (tx) => {
-    const user = await tx.message.create({
-      data: {
-        conversationId,
-        role: MessageRole.USER,
-        content: question,
-        createdAt: new Date(now),
-      },
-      include: { sources: true },
-    });
-    const assistant = await tx.message.create({
-      data: {
-        conversationId,
-        role: MessageRole.ASSISTANT,
-        content: answer.content,
-        provider: answer.provider,
-        model: answer.model,
-        createdAt: new Date(now + 1),
-        sources: {
-          create: answer.sources.map((source, position) => ({
-            chunkId: source.chunkId,
-            documentId: source.documentId,
-            documentTitle: source.documentTitle,
-            pageStart: source.pageStart,
-            pageEnd: source.pageEnd,
-            sectionLabel: source.sectionLabel,
-            excerpt: source.excerpt,
-            score: source.score,
-            position,
-          })),
+  return prisma.$transaction(
+    async (tx) => {
+      const user = await tx.message.create({
+        data: {
+          conversationId,
+          role: MessageRole.USER,
+          content: question,
+          createdAt: new Date(now),
         },
-      },
-      include: { sources: { orderBy: { position: "asc" } } },
-    });
-    await tx.conversation.update({
-      where: { id: conversationId },
-      data: { updatedAt: new Date(), ...(newTitle ? { title: newTitle } : {}) },
-    });
-    return { user, assistant };
-  });
+        include: { sources: true },
+      });
+      const assistant = await tx.message.create({
+        data: {
+          conversationId,
+          role: MessageRole.ASSISTANT,
+          content: answer.content,
+          provider: answer.provider,
+          model: answer.model,
+          createdAt: new Date(now + 1),
+          sources: {
+            create: answer.sources.map((source, position) => ({
+              chunkId: source.chunkId,
+              documentId: source.documentId,
+              documentTitle: source.documentTitle,
+              pageStart: source.pageStart,
+              pageEnd: source.pageEnd,
+              sectionLabel: source.sectionLabel,
+              excerpt: source.excerpt,
+              score: source.score,
+              position,
+            })),
+          },
+        },
+        include: { sources: { orderBy: { position: "asc" } } },
+      });
+      await tx.conversation.update({
+        where: { id: conversationId },
+        data: {
+          updatedAt: new Date(),
+          ...(newTitle ? { title: newTitle } : {}),
+        },
+      });
+      return { user, assistant };
+    },
+    // Neon is a remote database, so each query takes a network round trip.
+    // The default of 5000 ms was too short on a slow connection (error P2028).
+    { maxWait: 10_000, timeout: 20_000 },
+  );
 }
